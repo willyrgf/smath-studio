@@ -375,7 +375,7 @@
         in {
           default = {
             type = "app";
-            program = "${package}/bin/smath";
+            program = "${dockerRun}/bin/smath-docker-run";
           };
 
           smath = {

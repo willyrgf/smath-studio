@@ -23,7 +23,7 @@ nix run .#smath
 ## Open your worksheet directly (Linux native)
 
 ```bash
-nix run .#smath -- '/Users/willyrgf/Downloads/Calculo Sistema elétrico datacenter.sm'
+nix run .#smath -- '/path/to/worksheet.sm'
 ```
 
 ## Fully Nix-packaged Docker workflow (recommended on macOS)
@@ -32,7 +32,13 @@ nix run .#smath -- '/Users/willyrgf/Downloads/Calculo Sistema elétrico datacen
 2. Run this single command:
 
 ```bash
-nix run .#smathDockerRun -- '/Users/willyrgf/Downloads/Calculo Sistema elétrico datacenter.sm'
+nix run .#smathDockerRun -- '/path/to/worksheet.sm'
+```
+
+Equivalent default-app command:
+
+```bash
+nix run . -- '/path/to/worksheet.sm'
 ```
 
 3. `smathDockerRun` auto-opens `http://localhost:6080/vnc.html` using the first browser found in `PATH`:
@@ -48,6 +54,28 @@ Architecture note:
 - Apple Silicon hosts build/load `linux/arm64`.
 - x86_64 hosts build/load `linux/amd64`.
 - `smathDockerRun` always reloads from the Nix store tarball, so local stale tags are overwritten.
+
+## Run directly from GitHub (no clone)
+
+You can run this flake directly from GitHub using `github:willyrgf/smath-studio-macos`.
+
+Default app (currently `smathDockerRun`):
+
+```bash
+nix run github:willyrgf/smath-studio-macos -- '/path/to/worksheet.sm'
+```
+
+Explicit Docker app:
+
+```bash
+nix run github:willyrgf/smath-studio-macos#smathDockerRun -- '/path/to/worksheet.sm'
+```
+
+Explicit Linux native app:
+
+```bash
+nix run github:willyrgf/smath-studio-macos#smath -- '/path/to/worksheet.sm'
+```
 
 ## Manual Docker commands (all Nix-packaged)
 
@@ -68,8 +96,8 @@ Run with file mount:
 ```bash
 nix run .#dockerClient -- run --rm -it \
   -p 6080:6080 \
-  -v '/Users/willyrgf/Downloads:/work:ro' \
-  -e "SMATH_FILE=/work/Calculo Sistema elétrico datacenter.sm" \
+  -v '/path/to:/work:ro' \
+  -e "SMATH_FILE=/work/worksheet.sm" \
   smath-studio-nix:1.3.0.9126
 ```
 
@@ -81,5 +109,5 @@ Runtime notes:
 
 ```bash
 nix profile install .#smath
-smath '/Users/willyrgf/Downloads/Calculo Sistema elétrico datacenter.sm'
+smath '/path/to/worksheet.sm'
 ```
