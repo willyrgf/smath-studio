@@ -105,6 +105,12 @@ Runtime notes:
 - `Gtk not found ... using built-in colorscheme` is expected in this minimal container.
 - `libcups not found ... printing support` is expected unless CUPS is added.
 
+## Default TeX export plugin
+
+This flake preinstalls **Data Exchange** (`5dce7298-9e5f-4120-9a2e-49b16daa02a3`) by default.
+
+For `.tex` export this uses Data Exchange's XeLaTeX exporter (instead of TeX File Type), which generally preserves more worksheet structure.
+
 ## Optional: install native `smath` command (Linux)
 
 ```bash

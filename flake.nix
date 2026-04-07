@@ -57,6 +57,69 @@
             </fontconfig>
           '';
         in rec {
+          smathBasePayload = pkgs.stdenvNoCC.mkDerivation {
+            pname = "smath-base-payload";
+            inherit version;
+            src = pkgs.fetchurl smathSrc;
+
+            dontUnpack = true;
+            dontConfigure = true;
+            dontBuild = true;
+
+            installPhase = ''
+              mkdir -p "$out/lib/smath"
+              tar -xzf "$src" -C "$out/lib/smath"
+            '';
+          };
+
+          dataExchangePlugin =
+            let
+              dataExchangePluginGuid = "5dce7298-9e5f-4120-9a2e-49b16daa02a3";
+            in
+            pkgs.stdenv.mkDerivation {
+              pname = "smath-plugin-data-exchange";
+              version = "1.1";
+              src = pkgs.fetchsvn {
+                url = "https://smath.com/svn/public/plugins/DataExchange";
+                rev = "3557";
+                hash = "sha256-RnoEnmN8Mg5r4ETa3wlvoPdqGHRfp5sRphw3kuMomlI=";
+              };
+
+              nativeBuildInputs = [ pkgs.mono ];
+              dontConfigure = true;
+              dontFixup = true;
+
+              buildPhase = ''
+                export HOME="$TMPDIR"
+                xbuild DataExchange.csproj \
+                  /p:Configuration=Release \
+                  /p:SMathDir=${smathBasePayload}/lib/smath
+              '';
+
+              installPhase = ''
+                mkdir -p "$out/plugins/${dataExchangePluginGuid}"
+                cp bin/Release/* "$out/plugins/${dataExchangePluginGuid}/"
+                if [ -f Resources/ICSharpCode.SharpZipLib.dll ] && [ ! -f "$out/plugins/${dataExchangePluginGuid}/ICSharpCode.SharpZipLib.dll" ]; then
+                  cp Resources/ICSharpCode.SharpZipLib.dll "$out/plugins/${dataExchangePluginGuid}/"
+                fi
+                if [ -f Resources/License.SharpZipLib.txt ] && [ ! -f "$out/plugins/${dataExchangePluginGuid}/License.SharpZipLib.txt" ]; then
+                  cp Resources/License.SharpZipLib.txt "$out/plugins/${dataExchangePluginGuid}/"
+                fi
+              '';
+            };
+
+          smathPayload =
+            let
+              dataExchangePluginGuid = "5dce7298-9e5f-4120-9a2e-49b16daa02a3";
+            in
+            pkgs.runCommand "smath-payload-${version}" {} ''
+              mkdir -p "$out/lib"
+              cp -a ${smathBasePayload}/lib/smath "$out/lib/"
+              chmod -R u+w "$out/lib/smath"
+              mkdir -p "$out/lib/smath/plugins/${dataExchangePluginGuid}"
+              cp -a ${dataExchangePlugin}/plugins/${dataExchangePluginGuid}/. "$out/lib/smath/plugins/${dataExchangePluginGuid}/"
+            '';
+
           smath =
             if pkgs.stdenv.isDarwin then
               pkgs.writeShellScriptBin "smath" ''
@@ -76,7 +139,7 @@
                 pname = "smath-studio";
                 inherit version;
 
-                src = pkgs.fetchurl smathSrc;
+                src = smathPayload;
 
                 dontUnpack = true;
                 dontConfigure = true;
@@ -86,7 +149,7 @@
                   runHook preInstall
 
                   mkdir -p "$out/lib/smath" "$out/bin"
-                  tar -xzf "$src" -C "$out/lib/smath"
+                  cp -a "$src/lib/smath/." "$out/lib/smath/"
 
                   cat > "$out/bin/smath" <<EOF
                   #!${pkgs.runtimeShell}
@@ -110,23 +173,6 @@
                   mainProgram = "smath";
                 };
               };
-
-          smathPayload = pkgs.stdenvNoCC.mkDerivation {
-            pname = "smath-payload";
-            inherit version;
-            src = pkgs.fetchurl smathSrc;
-
-            dontUnpack = true;
-            dontConfigure = true;
-            dontBuild = true;
-
-            installPhase = ''
-              runHook preInstall
-              mkdir -p "$out/lib/smath"
-              tar -xzf "$src" -C "$out/lib/smath"
-              runHook postInstall
-            '';
-          };
 
           smathLinuxLauncher = pkgs.runCommand "smath-linux-launcher-${version}" {} ''
             mkdir -p "$out/bin"
