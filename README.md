@@ -35,11 +35,9 @@ nix run .#smath -- '/Users/willyrgf/Downloads/Calculo Sistema elétrico datacen
 nix run .#smathDockerRun -- '/Users/willyrgf/Downloads/Calculo Sistema elétrico datacenter.sm'
 ```
 
-3. Open this URL in your browser:
-
-```text
-http://localhost:6080/vnc.html
-```
+3. `smathDockerRun` auto-opens `http://localhost:6080/vnc.html` using the first browser found in `PATH`:
+   `firefox`, `brave`, then `chromium`.
+   If none is found, it prints the URL for manual opening.
 
 This uses:
 - `.#dockerClient` (Docker CLI from Nix)

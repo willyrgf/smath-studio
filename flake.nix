@@ -94,7 +94,7 @@
                   export FONTCONFIG_FILE="${pkgs.fontconfig.out}/etc/fonts/fonts.conf"
                   SMATH_HOME="$out/lib/smath"
                   cd "\$SMATH_HOME"
-                  exec ${pkgs.mono}/bin/mono "./Writer.exe" "\$@"
+                  exec ${pkgs.mono}/bin/mono "./SMathStudio_Desktop.exe" "\$@"
                   EOF
                   chmod +x "$out/bin/smath"
 
@@ -139,7 +139,7 @@
             mkdir -p "$XDG_CACHE_HOME/fontconfig" /var/cache/fontconfig
             SMATH_HOME="${smathPayload}/lib/smath"
             cd "$SMATH_HOME"
-            exec ${linuxPkgs.mono}/bin/mono "./Writer.exe" "$@"
+            exec ${linuxPkgs.mono}/bin/mono "./SMathStudio_Desktop.exe" "$@"
             EOF
             chmod +x "$out/bin/smath-linux"
           '';
@@ -156,12 +156,14 @@
             mkdir -p "$XDG_RUNTIME_DIR" /work /tmp/smath
 
             app_pid=""
+            bootstrap_pid=""
+            child_pid=""
             ws_pid=""
             vnc_pid=""
             xvfb_pid=""
 
             cleanup() {
-              for pid in "$app_pid" "$ws_pid" "$vnc_pid" "$xvfb_pid"; do
+              for pid in "$app_pid" "$bootstrap_pid" "$child_pid" "$ws_pid" "$vnc_pid" "$xvfb_pid"; do
                 if [[ -n "$pid" ]]; then
                   kill "$pid" >/dev/null 2>&1 || true
                 fi
@@ -190,16 +192,43 @@
             fi
 
             echo "SMath is starting in the container."
-            echo "Open: http://localhost:6080/vnc.html"
 
             if [[ -n "$target_file" ]]; then
               /bin/smath-linux "$target_file" >/tmp/smath/smath.log 2>&1 &
             else
               /bin/smath-linux >/tmp/smath/smath.log 2>&1 &
             fi
-            app_pid=$!
+            bootstrap_pid=$!
 
-            wait "$app_pid"
+            # Desktop bootstrap hands off to Solver.exe (or Writer.exe) and exits early.
+            for _ in $(seq 1 80); do
+              child_pid="$(${linuxPkgs.procps}/bin/pgrep -f '(Solver|Writer)\.exe' | head -n1 || true)"
+              if [[ -n "$child_pid" ]]; then
+                app_pid="$child_pid"
+                break
+              fi
+              if ! kill -0 "$bootstrap_pid" 2>/dev/null; then
+                # Allow a short grace period for child process creation after bootstrap exit.
+                for _ in $(seq 1 20); do
+                  child_pid="$(${linuxPkgs.procps}/bin/pgrep -f '(Solver|Writer)\.exe' | head -n1 || true)"
+                  if [[ -n "$child_pid" ]]; then
+                    app_pid="$child_pid"
+                    break 2
+                  fi
+                  sleep 0.1
+                done
+                break
+              fi
+              sleep 0.25
+            done
+
+            if [[ -n "$app_pid" ]]; then
+              while kill -0 "$app_pid" 2>/dev/null; do
+                sleep 1
+              done
+            elif kill -0 "$bootstrap_pid" 2>/dev/null; then
+              wait "$bootstrap_pid"
+            fi
             EOF
             chmod +x "$out/bin/smath-docker-entrypoint"
           '';
@@ -214,6 +243,7 @@
               linuxPkgs.findutils
               linuxPkgs.gnugrep
               linuxPkgs.gawk
+              linuxPkgs.procps
               linuxPkgs.dejavu_fonts
               linuxPkgs.mono
               linuxPkgs.fontconfig
@@ -283,16 +313,52 @@
               if [ "$#" -gt 0 ]; then
                 file="$1"
                 abs_file="$(realpath "$file")"
-                host_dir="$(dirname "$abs_file")"
-                base_name="$(basename "$abs_file")"
                 run_args+=(
-                  -v "$host_dir:/work:ro"
-                  -e "SMATH_FILE=/work/$base_name"
+                  -v "$abs_file:/work/input.sm:ro"
+                  -e "SMATH_FILE=/work/input.sm"
                 )
               else
                 run_args+=(
                   -v "$PWD:/work:rw"
                 )
+              fi
+
+              novnc_url="http://localhost:6080/vnc.html"
+              browser=""
+              browser_mode=""
+              for candidate in firefox brave chromium; do
+                if command -v "$candidate" >/dev/null 2>&1; then
+                  browser="$candidate"
+                  browser_mode="path"
+                  break
+                fi
+              done
+
+              if [ -z "$browser" ] && command -v open >/dev/null 2>&1; then
+                for app_name in "Firefox" "Brave Browser" "Chromium"; do
+                  if open -Ra "$app_name" >/dev/null 2>&1; then
+                    browser="$app_name"
+                    browser_mode="macos-app"
+                    break
+                  fi
+                done
+              fi
+
+              if [ -n "$browser" ] && [ "$browser_mode" = "path" ]; then
+                echo "Opening $novnc_url using $browser..."
+                (
+                  sleep 2
+                  "$browser" "$novnc_url" >/dev/null 2>&1 || true
+                ) &
+              elif [ -n "$browser" ] && [ "$browser_mode" = "macos-app" ]; then
+                echo "Opening $novnc_url using macOS app \"$browser\"..."
+                (
+                  sleep 2
+                  open -a "$browser" "$novnc_url" >/dev/null 2>&1 || true
+                ) &
+              else
+                echo "No supported browser found (PATH: firefox/brave/chromium, macOS apps: Firefox/Brave Browser/Chromium)." >&2
+                echo "Open manually: $novnc_url"
               fi
 
               exec docker run "''${run_args[@]}" "$image"
